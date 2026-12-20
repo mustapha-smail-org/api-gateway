@@ -36,6 +36,19 @@ class ClientIpKeyResolverTest {
     }
 
     @Test
+    void keysOnTheClientIpTheFrontendForwardsFromTheEdge() {
+        // Caddy sets X-Forwarded-For to the visitor's address; the Next.js server
+        // relays it verbatim and nothing sits between it and the gateway, so the
+        // single hop is the last (trusted) one.
+        MockServerWebExchange exchange = MockServerWebExchange.from(
+                MockServerHttpRequest.get("/api/v1/events")
+                        .header("X-Forwarded-For", "1.2.3.4")
+                        .remoteAddress(new InetSocketAddress("172.18.0.5", 40000)));
+
+        assertThat(resolver.resolve(exchange).block()).isEqualTo("1.2.3.4");
+    }
+
+    @Test
     void returnsUnknownRatherThanFailingWhenNoAddressCanBeDetermined() {
         MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/api/v1/events"));
 

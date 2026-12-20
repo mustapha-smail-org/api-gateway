@@ -9,6 +9,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
 
 import com.citypulse.gateway.ratelimit.InMemoryRateLimiter;
+import com.citypulse.gateway.ratelimit.RateLimitingGlobalFilter;
 
 /**
  * Selects the {@link RateLimiter} backend via an explicit property
@@ -41,11 +42,15 @@ public class RateLimiterConfiguration {
     @Primary
     @ConditionalOnProperty(prefix = "app.gateway.rate-limit", name = "backend", havingValue = "memory", matchIfMissing = true)
     RateLimiter<?> inMemoryGatewayRateLimiter(GatewayProperties properties, ConfigurationService configurationService) {
-        return new InMemoryRateLimiter(
+        InMemoryRateLimiter limiter = new InMemoryRateLimiter(
                 properties.rateLimit().replenishRate(),
                 properties.rateLimit().burstCapacity(),
                 configurationService
         );
+        limiter.getConfig().put(RateLimitingGlobalFilter.PUBLIC_POST_ROUTE_ID, new InMemoryRateLimiter.Config()
+                .setReplenishRate(properties.rateLimit().postReplenishRate())
+                .setBurstCapacity(properties.rateLimit().postBurstCapacity()));
+        return limiter;
     }
 
     @Bean("gatewayRateLimiter")

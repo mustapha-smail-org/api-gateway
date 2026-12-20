@@ -106,6 +106,48 @@ class RateLimitingGlobalFilterTest {
         assertThat(response.getBodyAsString().block()).isEqualTo("{\"title\":\"Too many requests\"}");
     }
 
+    @Test
+    void postFeedbackLimitedSeparately() {
+        InMemoryRateLimiter limiter = new InMemoryRateLimiter(100, 100, null);
+        limiter.getConfig().put(RateLimitingGlobalFilter.PUBLIC_POST_ROUTE_ID,
+                new InMemoryRateLimiter.Config().setReplenishRate(1).setBurstCapacity(5));
+        RateLimitingGlobalFilter filter = new RateLimitingGlobalFilter(
+                limiter, fixedKey("1.2.3.4"), problemFactory, jsonMapper);
+
+        for (int i = 0; i < 5; i++) {
+            assertThat(statusOf(filter, MockServerHttpRequest.post("/api/v1/feedback"))).isNull();
+        }
+        assertThat(statusOf(filter, MockServerHttpRequest.post("/api/v1/feedback"))).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+        assertThat(statusOf(filter, MockServerHttpRequest.post("/api/v1/events/some-slug/reports")))
+                .isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+        assertThat(statusOf(filter, MockServerHttpRequest.get("/api/v1/events"))).isNull();
+    }
+
+    @Test
+    void otherPostsAndGetsOnTheSamePathsUseTheGlobalBucket() {
+        InMemoryRateLimiter limiter = new InMemoryRateLimiter(100, 100, null);
+        limiter.getConfig().put(RateLimitingGlobalFilter.PUBLIC_POST_ROUTE_ID,
+                new InMemoryRateLimiter.Config().setReplenishRate(1).setBurstCapacity(1));
+        RateLimitingGlobalFilter filter = new RateLimitingGlobalFilter(
+                limiter, fixedKey("1.2.3.4"), problemFactory, jsonMapper);
+
+        for (int i = 0; i < 3; i++) {
+            assertThat(statusOf(filter, MockServerHttpRequest.get("/api/v1/feedback"))).isNull();
+            assertThat(statusOf(filter, MockServerHttpRequest.post("/api/v1/events/search"))).isNull();
+        }
+    }
+
+    /** Status when the limiter denies the request, null when the chain was reached. */
+    private HttpStatus statusOf(RateLimitingGlobalFilter filter, MockServerHttpRequest.BaseBuilder<?> request) {
+        MockServerWebExchange exchange = MockServerWebExchange.from(request);
+        boolean[] chainInvoked = {false};
+        filter.filter(exchange, ex -> {
+            chainInvoked[0] = true;
+            return Mono.empty();
+        }).block();
+        return chainInvoked[0] ? null : HttpStatus.valueOf(exchange.getResponse().getStatusCode().value());
+    }
+
     private JsonNode readJsonBody(MockServerWebExchange exchange) {
         try {
             org.springframework.mock.http.server.reactive.MockServerHttpResponse response =

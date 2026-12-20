@@ -9,6 +9,8 @@ app:
       # (InMemoryRateLimiterTest) against tight limits.
       replenish-rate: 100000
       burst-capacity: 100000
+      post-replenish-rate: 100000
+      post-burst-capacity: 100000
 
 springdoc:
   swagger-ui:
