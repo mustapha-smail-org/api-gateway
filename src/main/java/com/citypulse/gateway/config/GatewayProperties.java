@@ -16,7 +16,9 @@ public record GatewayProperties(
     public record RateLimit(
             @NotNull Backend backend,
             @Min(1) int replenishRate,
-            @Min(1) int burstCapacity
+            @Min(1) int burstCapacity,
+            @Min(1) int postReplenishRate,
+            @Min(1) int postBurstCapacity
     ) {
     }
 

@@ -117,6 +117,8 @@ app:
       backend: ${RATE_LIMIT_BACKEND:memory}
       replenish-rate: ${RATE_LIMIT_REPLENISH_RATE:20}
       burst-capacity: ${RATE_LIMIT_BURST_CAPACITY:40}
+      post-replenish-rate: ${RATE_LIMIT_POST_REPLENISH_RATE:1}
+      post-burst-capacity: ${RATE_LIMIT_POST_BURST_CAPACITY:5}
 
 springdoc:
   swagger-ui:

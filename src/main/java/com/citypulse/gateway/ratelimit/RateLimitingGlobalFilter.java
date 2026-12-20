@@ -1,6 +1,7 @@
 package com.citypulse.gateway.ratelimit;
 
 import java.nio.charset.StandardCharsets;
+import java.util.regex.Pattern;
 
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.cloud.gateway.filter.GlobalFilter;
@@ -9,6 +10,7 @@ import org.springframework.cloud.gateway.filter.ratelimit.RateLimiter;
 import org.springframework.core.Ordered;
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
@@ -47,6 +49,10 @@ public class RateLimitingGlobalFilter implements GlobalFilter, Ordered {
      */
     private static final String ROUTE_ID = "global";
 
+    /** Stricter bucket for the public write endpoints (feedback, event reports). */
+    public static final String PUBLIC_POST_ROUTE_ID = "public-post";
+    private static final Pattern PUBLIC_POST_PATH = Pattern.compile("^/api/v1/(feedback|events/[^/]+/reports)$");
+
     private final RateLimiter<?> gatewayRateLimiter;
     private final KeyResolver clientIpKeyResolver;
     private final GatewayProblemFactory problemFactory;
@@ -55,7 +61,7 @@ public class RateLimitingGlobalFilter implements GlobalFilter, Ordered {
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
         return clientIpKeyResolver.resolve(exchange)
-                .flatMap(key -> gatewayRateLimiter.isAllowed(ROUTE_ID, key))
+                .flatMap(key -> gatewayRateLimiter.isAllowed(routeIdFor(exchange), key))
                 .flatMap(response -> {
                     response.getHeaders().forEach((name, value) -> exchange.getResponse().getHeaders().add(name, value));
 
@@ -64,6 +70,12 @@ public class RateLimitingGlobalFilter implements GlobalFilter, Ordered {
                     }
                     return tooManyRequests(exchange);
                 });
+    }
+
+    private static String routeIdFor(ServerWebExchange exchange) {
+        boolean publicPost = HttpMethod.POST.equals(exchange.getRequest().getMethod())
+                && PUBLIC_POST_PATH.matcher(exchange.getRequest().getPath().value()).matches();
+        return publicPost ? PUBLIC_POST_ROUTE_ID : ROUTE_ID;
     }
 
     private Mono<Void> tooManyRequests(ServerWebExchange exchange) {
